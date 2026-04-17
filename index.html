@@ -1,0 +1,896 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>星空記憶翻牌遊戲 Memory Match</title>
+<style>
+  :root {
+    --bg-start: #0b1021;
+    --bg-end: #1b274a;
+    --primary: #3b82f6;
+    --secondary: #8b5cf6;
+    --accent: #f59e0b;
+    --success: #10b981;
+    --danger: #ef4444;
+    --text: #f8fafc;
+    --card-border: rgba(255, 255, 255, 0.2);
+  }
+  
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  
+  body {
+    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+    background: linear-gradient(135deg, var(--bg-start), var(--bg-end));
+    color: var(--text);
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+  
+  .container { max-width: 1000px; margin: 0 auto; padding: 20px; }
+  .hidden { display: none !important; }
+  
+  /* Glassmorphism Panels */
+  .panel {
+    background: rgba(15, 23, 42, 0.6);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border: 1px solid var(--card-border);
+    border-radius: 16px;
+    padding: 30px;
+    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.4);
+    margin-top: 20px;
+  }
+
+  /* Typography & Forms */
+  h1 { text-align: center; margin-bottom: 25px; font-size: 2.2rem; text-shadow: 0 0 10px rgba(59, 130, 246, 0.5); }
+  h2 { text-align: center; margin-bottom: 20px; color: var(--primary); }
+  
+  .form-group { margin-bottom: 25px; }
+  .form-group > label { display: block; margin-bottom: 10px; font-weight: bold; font-size: 1.1rem; color: #cbd5e1; }
+  
+  .radio-group { display: flex; gap: 15px; flex-wrap: wrap; }
+  .radio-label {
+    display: flex; align-items: center; gap: 8px;
+    background: rgba(255,255,255,0.05); padding: 12px 20px;
+    border-radius: 10px; cursor: pointer; border: 1px solid transparent;
+    transition: all 0.3s ease; font-weight: 500;
+  }
+  .radio-label:hover { background: rgba(255,255,255,0.1); transform: translateY(-2px); }
+  input[type="radio"] { display: none; }
+  input[type="radio"]:checked + .radio-label {
+    border-color: var(--primary); background: rgba(59, 130, 246, 0.25);
+    box-shadow: 0 0 15px rgba(59, 130, 246, 0.3);
+  }
+  
+  input[type="text"], textarea, select, input[type="file"] {
+    width: 100%; padding: 12px; border-radius: 8px;
+    border: 1px solid var(--card-border);
+    background: rgba(0,0,0,0.3); color: white;
+    font-size: 1rem; transition: border-color 0.3s;
+  }
+  input[type="text"]:focus, textarea:focus, select:focus {
+    outline: none; border-color: var(--primary);
+  }
+  textarea { resize: vertical; min-height: 100px; }
+  
+  /* Buttons */
+  .btn {
+    padding: 12px 24px; border: none; border-radius: 8px; cursor: pointer;
+    font-size: 1.05rem; font-weight: bold; color: white;
+    transition: all 0.2s;
+    background: linear-gradient(45deg, var(--primary), var(--secondary));
+    box-shadow: 0 4px 15px rgba(0,0,0,0.2);
+    display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  }
+  .btn:hover { transform: translateY(-3px); box-shadow: 0 6px 20px rgba(59, 130, 246, 0.4); filter: brightness(1.1); }
+  .btn:active { transform: translateY(0); }
+  .btn-accent { background: linear-gradient(45deg, var(--accent), #d97706); }
+  .btn-danger { background: linear-gradient(45deg, var(--danger), #b91c1c); }
+  .btn-sm { padding: 8px 16px; font-size: 0.9rem; }
+
+  /* Game Header & Stats */
+  .game-header {
+    display: flex; justify-content: space-between; align-items: center;
+    margin-bottom: 25px; flex-wrap: wrap; gap: 15px;
+    background: rgba(15, 23, 42, 0.6); padding: 15px 25px;
+    border-radius: 12px; border: 1px solid var(--card-border);
+    backdrop-filter: blur(10px);
+  }
+  .stats { display: flex; gap: 15px; flex-wrap: wrap; flex: 1; }
+  .stat-box {
+    background: rgba(0,0,0,0.4); padding: 10px 18px;
+    border-radius: 8px; border: 1px solid rgba(255,255,255,0.1);
+    font-size: 1.1rem; font-weight: 500;
+  }
+  .stat-box span { font-weight: bold; font-family: monospace; font-size: 1.2rem; }
+  .controls { display: flex; gap: 10px; flex-wrap: wrap; }
+
+  /* Game Board */
+  .board-wrapper { display: flex; justify-content: center; width: 100%; }
+  .board {
+    display: grid; gap: 12px; width: 100%; max-width: 750px;
+    perspective: 1000px;
+  }
+  .board[data-grid="4x4"] { grid-template-columns: repeat(4, 1fr); }
+  .board[data-grid="6x6"] { grid-template-columns: repeat(6, 1fr); gap: 8px; }
+
+  /* 3D Cards */
+  .card {
+    position: relative; width: 100%; aspect-ratio: 1;
+    cursor: pointer; transform-style: preserve-3d;
+  }
+  .card-inner {
+    position: relative; width: 100%; height: 100%;
+    transition: transform 0.6s cubic-bezier(0.4, 0.2, 0.2, 1);
+    transform-style: preserve-3d;
+  }
+  .card.flipped .card-inner, .card.matched .card-inner {
+    transform: rotateY(180deg);
+  }
+  
+  .card-front, .card-back {
+    position: absolute; width: 100%; height: 100%;
+    backface-visibility: hidden; border-radius: 12px;
+    display: flex; align-items: center; justify-content: center;
+    box-shadow: 0 4px 10px rgba(0,0,0,0.4); overflow: hidden;
+  }
+  
+  /* The cover (shown initially) */
+  .card-front {
+    background: linear-gradient(135deg, rgba(59,130,246,0.2), rgba(139,92,246,0.2));
+    border: 2px solid rgba(255,255,255,0.15);
+    background-image: repeating-linear-gradient(45deg, transparent, transparent 15px, rgba(255,255,255,0.03) 15px, rgba(255,255,255,0.03) 30px);
+    transition: border-color 0.3s;
+  }
+  .card:hover .card-front { border-color: rgba(255,255,255,0.5); }
+  .card-front::after { content: '✨'; font-size: 3.5rem; opacity: 0.7; }
+  
+  /* The face (shown when flipped) */
+  .card-back {
+    background: #ffffff; color: #1e293b;
+    transform: rotateY(180deg);
+    border: 3px solid transparent;
+  }
+  
+  .card-content-img { width: 100%; height: 100%; object-fit: cover; }
+  .card-content-text { 
+    width: 100%; height: 100%; display: flex; align-items: center; justify-content: center;
+    text-align: center; word-break: break-all; padding: 5px; 
+    font-weight: bold; font-size: clamp(2.5rem, 6vw, 5.5rem);
+  }
+
+  /* Card Effects */
+  .card.matched .card-back {
+    border-color: var(--success);
+    box-shadow: 0 0 20px rgba(16, 185, 129, 0.6), inset 0 0 10px rgba(16, 185, 129, 0.3);
+    animation: pulse-success 1.5s infinite;
+  }
+  .card.hint-glow .card-front {
+    border-color: var(--accent);
+    animation: pulse-hint 1s infinite;
+  }
+
+  @keyframes pulse-success {
+    0% { box-shadow: 0 0 10px rgba(16, 185, 129, 0.4); }
+    50% { box-shadow: 0 0 25px rgba(16, 185, 129, 0.8); }
+    100% { box-shadow: 0 0 10px rgba(16, 185, 129, 0.4); }
+  }
+  @keyframes pulse-hint {
+    0% { box-shadow: 0 0 10px var(--accent); }
+    50% { box-shadow: 0 0 35px var(--accent); }
+    100% { box-shadow: 0 0 10px var(--accent); }
+  }
+
+  /* Modals */
+  .modal-overlay {
+    position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+    background: rgba(0,0,0,0.85); backdrop-filter: blur(8px);
+    display: flex; align-items: center; justify-content: center;
+    z-index: 1000; opacity: 0; pointer-events: none; transition: opacity 0.3s;
+  }
+  .modal-overlay.active { opacity: 1; pointer-events: auto; }
+  .modal-content {
+    background: linear-gradient(135deg, #1e293b, #0f172a);
+    padding: 40px; border-radius: 20px; border: 1px solid var(--primary);
+    text-align: center; max-width: 450px; width: 90%;
+    transform: scale(0.9); transition: transform 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+    box-shadow: 0 0 40px rgba(59, 130, 246, 0.4);
+  }
+  .modal-overlay.active .modal-content { transform: scale(1); }
+  
+  .modal-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; margin: 25px 0; }
+  .modal-stat-box { background: rgba(0,0,0,0.4); padding: 15px; border-radius: 12px; }
+  .modal-stat-value { font-size: 2rem; font-weight: bold; color: var(--primary); margin-top: 5px; }
+
+  /* Leaderboard */
+  .leaderboard-section { margin-top: 40px; }
+  .lb-table { width: 100%; border-collapse: collapse; margin-top: 15px; background: rgba(0,0,0,0.2); border-radius: 8px; overflow: hidden; }
+  .lb-table th, .lb-table td { padding: 14px 12px; text-align: left; border-bottom: 1px solid rgba(255,255,255,0.05); }
+  .lb-table th { background: rgba(0,0,0,0.4); color: var(--primary); font-weight: bold; }
+  .lb-table tr:hover { background: rgba(255,255,255,0.05); }
+  
+  /* Mode panels */
+  .mode-panel { 
+    margin-top: 15px; padding: 20px; background: rgba(0,0,0,0.2); 
+    border-radius: 12px; border: 1px dashed var(--card-border);
+    animation: fadeIn 0.3s ease;
+  }
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(-10px); } to { opacity: 1; transform: translateY(0); } }
+
+  /* Responsive */
+  @media (max-width: 768px) {
+    .stats { gap: 10px; }
+    .stat-box { padding: 8px 12px; font-size: 0.95rem; }
+    .board[data-grid="6x6"] { gap: 6px; }
+    .board[data-grid="4x4"] { gap: 10px; }
+    .btn { padding: 10px 18px; font-size: 1rem; }
+    .modal-content { padding: 25px; }
+    .radio-label { width: 100%; justify-content: center; }
+    .controls { width: 100%; justify-content: center; }
+  }
+</style>
+</head>
+<body>
+
+<div id="app" class="container">
+  
+  <!-- === 設定畫面 Settings Screen === -->
+  <div id="settings-screen" class="screen">
+    <div class="panel">
+      <h1>✨ 記憶翻牌遊戲 Memory Match ✨</h1>
+      
+      <div class="form-group">
+        <label>1. 選擇難度 (Difficulty)</label>
+        <div class="radio-group">
+          <label class="radio-label">
+            <input type="radio" name="difficulty" value="4x4" checked>
+            <span>簡單模式 (4x4, 共 8 組)</span>
+          </label>
+          <label class="radio-label">
+            <input type="radio" name="difficulty" value="6x6">
+            <span>困難模式 (6x6, 共 18 組)</span>
+          </label>
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label>2. 選擇卡片內容 (Card Content Mode)</label>
+        <div class="radio-group">
+          <label class="radio-label">
+            <input type="radio" name="mode" value="builtin" checked>
+            <span>🎨 內建主題</span>
+          </label>
+          <label class="radio-label">
+            <input type="radio" name="mode" value="text">
+            <span>📝 自訂文字</span>
+          </label>
+          <label class="radio-label">
+            <input type="radio" name="mode" value="image">
+            <span>🖼️ 上傳圖片</span>
+          </label>
+        </div>
+
+        <!-- 內建主題設定 -->
+        <div id="panel-builtin" class="mode-panel">
+          <label style="display:block; margin-bottom:10px;">選擇主題類別:</label>
+          <select id="builtinTheme">
+            <option value="emoji">😀 表情符號 (Emoji)</option>
+            <option value="animals">🐶 可愛動物 (Animals)</option>
+            <option value="food">🍔 美味食物 (Food)</option>
+            <option value="sports">⚽ 運動項目 (Sports)</option>
+          </select>
+        </div>
+
+        <!-- 自訂文字設定 -->
+        <div id="panel-text" class="mode-panel hidden">
+          <label style="display:block; margin-bottom:10px;">輸入文字 (請用逗號或換行分隔):</label>
+          <textarea id="customText" placeholder="例如：蘋果, 香蕉, 葡萄, 橘子, 西瓜..."></textarea>
+          <div style="margin-top:8px; color:#94a3b8; font-size:0.9rem;">
+            * 系統會自動取前 N 個詞彙自動建立配對，若不足將會提示。
+          </div>
+        </div>
+
+        <!-- 上傳圖片設定 -->
+        <div id="panel-image" class="mode-panel hidden">
+          <label style="display:block; margin-bottom:10px;">選擇本地圖片檔案 (可一次選取多張):</label>
+          <input type="file" id="customImages" accept="image/*" multiple>
+          <div style="margin-top:8px; color:#94a3b8; font-size:0.9rem;">
+            * 系統會自動取前 N 張圖片自動建立配對。圖片僅在瀏覽器處理，不會上傳伺服器。
+          </div>
+        </div>
+      </div>
+
+      <div style="text-align: center; margin-top: 35px;">
+        <button id="btn-start" class="btn" style="width: 100%; max-width: 350px; font-size: 1.3rem; padding: 15px;">🚀 開始遊戲</button>
+      </div>
+      
+      <!-- 排行榜區塊 -->
+      <div class="leaderboard-section">
+        <h2>🏆 英雄榜 (Top 5)</h2>
+        <div style="display:flex; justify-content:center; gap:10px; margin-bottom:15px;">
+          <button class="btn btn-sm" onclick="renderLeaderboard('4x4')">簡單 4x4 榜單</button>
+          <button class="btn btn-sm" onclick="renderLeaderboard('6x6')">困難 6x6 榜單</button>
+        </div>
+        <div style="overflow-x:auto;">
+          <table class="lb-table">
+            <thead>
+              <tr>
+                <th>排名</th><th>玩家暱稱</th><th>分數</th><th>時間</th><th>步數</th><th>主題</th><th>日期</th>
+              </tr>
+            </thead>
+            <tbody id="lb-body">
+              <!-- JS 動態生成 -->
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- === 遊戲畫面 Game Screen === -->
+  <div id="game-screen" class="screen hidden">
+    <div class="game-header">
+      <div class="stats">
+        <div class="stat-box" title="經過時間">⏱ <span id="val-time">0</span>s</div>
+        <div class="stat-box" title="翻牌步數">👣 <span id="val-steps">0</span></div>
+        <div class="stat-box" title="配對進度">🎯 <span id="val-matches">0</span> / <span id="val-total">0</span></div>
+        <div class="stat-box" style="color:var(--accent)" title="提示剩餘次數">💡 <span id="val-hints">3</span></div>
+        <div class="stat-box" style="color:var(--primary)" title="綜合得分">🏆 <span id="val-score">0</span></div>
+      </div>
+      <div class="controls">
+        <button id="btn-hint" class="btn btn-accent" title="快捷鍵: H">💡 提示 (H)</button>
+        <button id="btn-new" class="btn" title="快捷鍵: N">🔄 重玩 (N)</button>
+        <button id="btn-mute" class="btn btn-danger" title="快捷鍵: M">🔊 靜音 (M)</button>
+        <button id="btn-back" class="btn" style="background: rgba(255,255,255,0.2);">返回</button>
+      </div>
+    </div>
+
+    <div class="board-wrapper">
+      <div id="board" class="board" data-grid="4x4">
+        <!-- 卡片 JS 動態生成 -->
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<!-- === 遊戲結束彈跳視窗 Win Modal === -->
+<div id="win-modal" class="modal-overlay">
+  <div class="modal-content">
+    <h2 style="font-size:2.2rem; color:var(--success);">🎉 恭喜完成！ 🎉</h2>
+    
+    <div class="modal-stats">
+      <div class="modal-stat-box">
+        <div style="color:#cbd5e1">總分數</div>
+        <div class="modal-stat-value" id="res-score">0</div>
+      </div>
+      <div class="modal-stat-box">
+        <div style="color:#cbd5e1">遊戲耗時</div>
+        <div class="modal-stat-value" style="color:#f8fafc"><span id="res-time">0</span><span style="font-size:1rem">s</span></div>
+      </div>
+      <div class="modal-stat-box">
+        <div style="color:#cbd5e1">總步數</div>
+        <div class="modal-stat-value" style="color:#f8fafc" id="res-steps">0</div>
+      </div>
+      <div class="modal-stat-box">
+        <div style="color:#cbd5e1">難度</div>
+        <div class="modal-stat-value" style="color:#f8fafc; font-size:1.5rem; margin-top:10px;" id="res-diff">4x4</div>
+      </div>
+    </div>
+    
+    <div id="high-score-form" class="hidden" style="background:rgba(0,0,0,0.3); padding:20px; border-radius:10px; margin-bottom:20px;">
+      <h3 style="color:var(--accent); margin-bottom:15px;">🏆 太強了！您進入了前五名！</h3>
+      <input type="text" id="player-name" placeholder="請輸入您的暱稱 (預設: Anonymous)" maxlength="15">
+    </div>
+
+    <div style="display:flex; gap:12px; justify-content:center; flex-wrap:wrap;">
+      <button id="btn-modal-save" class="btn btn-accent hidden">儲存成績並回選單</button>
+      <button id="btn-modal-replay" class="btn">再來一局</button>
+      <button id="btn-modal-menu" class="btn btn-danger">回主選單</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// ==========================================
+// 1. 資料與基礎設定 (Data & Configuration)
+// ==========================================
+const THEMES = {
+  emoji: ['😀','😎','🥳','🤖','👻','🔥','✨','🎯','👽','🤠','🤩','🎃','💩','🦄','🐉','🦖','🐙','🦋'],
+  animals: ['🐶','🐱','🐼','🦊','🦁','🐸','🐵','🐨','🐷','🐻','🐰','🐯','🐮','🐭','🐹','🐺','🐗','🦓'],
+  food: ['🍕','🍔','🍟','🍣','🍩','🍓','🍰','🍜','🌭','🍿','🥞','🥐','🧀','🌮','🌯','🥗','🥘','🍧'],
+  sports: ['⚽','🏀','🏈','🎾','🏓','⛳','🥊','🏸','🏐','🎱','🎳','🛹','🤿','🥋','🏏','🏒','🥍','🏹']
+};
+const STORAGE_KEY = 'memoryMatchLeaderboard';
+
+// 遊戲狀態集中管理
+let state = {
+  cards: [],            // 遊戲卡片陣列
+  flipped: [],          // 當前翻開的卡片
+  matchedPairs: 0,      // 已配對數量
+  totalPairs: 8,        // 總配對數量
+  steps: 0,             // 翻牌步數
+  time: 0,              // 經過秒數
+  timerId: null,        // 計時器 ID
+  hintsLeft: 3,         // 剩餘提示次數
+  locked: false,        // UI 鎖定防連點
+  difficulty: '4x4',    // 當前難度
+  themeName: 'emoji',   // 當前主題名稱
+  isMuted: false,       // 是否靜音
+  baseScore: 10000      // 基礎分數 (依難度調整)
+};
+
+// ==========================================
+// 2. 音效系統 (Web Audio API)
+// ==========================================
+const AudioContext = window.AudioContext || window.webkitAudioContext;
+const audioCtx = new AudioContext();
+
+function playTone(freq, type, duration, vol=0.1) {
+  if (state.isMuted) return;
+  // 恢復被瀏覽器暫停的 AudioContext
+  if (audioCtx.state === 'suspended') audioCtx.resume();
+  
+  const osc = audioCtx.createOscillator();
+  const gain = audioCtx.createGain();
+  
+  osc.type = type;
+  osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+  
+  gain.gain.setValueAtTime(vol, audioCtx.currentTime);
+  gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+  
+  osc.connect(gain);
+  gain.connect(audioCtx.destination);
+  
+  osc.start();
+  osc.stop(audioCtx.currentTime + duration);
+}
+
+const sfx = {
+  flip: () => playTone(450, 'sine', 0.1, 0.1),
+  match: () => {
+    playTone(600, 'sine', 0.1, 0.1);
+    setTimeout(() => playTone(900, 'sine', 0.2, 0.1), 100);
+  },
+  fail: () => playTone(200, 'sawtooth', 0.2, 0.05),
+  win: () => {
+    // 勝利琶音
+    [523.25, 659.25, 783.99, 1046.50].forEach((f, i) => {
+      setTimeout(() => playTone(f, 'square', 0.4, 0.1), i * 150);
+    });
+  },
+  hint: () => playTone(800, 'triangle', 0.3, 0.1)
+};
+
+// ==========================================
+// 3. 介面與事件綁定 (UI & Events)
+// ==========================================
+const els = {
+  screens: { settings: document.getElementById('settings-screen'), game: document.getElementById('game-screen') },
+  stats: {
+    time: document.getElementById('val-time'), steps: document.getElementById('val-steps'),
+    matches: document.getElementById('val-matches'), total: document.getElementById('val-total'),
+    hints: document.getElementById('val-hints'), score: document.getElementById('val-score')
+  },
+  board: document.getElementById('board'),
+  winModal: document.getElementById('win-modal')
+};
+
+// 模式切換顯示對應面板
+document.querySelectorAll('input[name="mode"]').forEach(radio => {
+  radio.addEventListener('change', (e) => {
+    ['builtin', 'text', 'image'].forEach(m => document.getElementById(`panel-${m}`).classList.add('hidden'));
+    document.getElementById(`panel-${e.target.value}`).classList.remove('hidden');
+  });
+});
+
+// 獲取選擇的卡片內容
+async function getSelectedItems(pairsNeeded) {
+  const mode = document.querySelector('input[name="mode"]:checked').value;
+  
+  if (mode === 'builtin') {
+    const theme = document.getElementById('builtinTheme');
+    const themeName = theme.options[theme.selectedIndex].text;
+    return { items: THEMES[theme.value].slice(0, pairsNeeded), type: 'text', name: themeName };
+    
+  } else if (mode === 'text') {
+    const text = document.getElementById('customText').value;
+    const items = text.split(/[\n,]+/).map(s => s.trim()).filter(s => s);
+    if (items.length < pairsNeeded) {
+      alert(`⚠️ 項目不足！\n當前難度需要 ${pairsNeeded} 個不同詞彙，您只輸入了 ${items.length} 個。\n請補齊或切換為簡單模式。`);
+      return null;
+    }
+    return { items: items.slice(0, pairsNeeded), type: 'text', name: '自訂文字' };
+    
+  } else if (mode === 'image') {
+    const files = document.getElementById('customImages').files;
+    if (files.length < pairsNeeded) {
+      alert(`⚠️ 圖片不足！\n當前難度需要 ${pairsNeeded} 張圖片，您只選了 ${files.length} 張。\n請補齊或切換為簡單模式。`);
+      return null;
+    }
+    // FileReader 將圖片轉為 DataURL (離線可用，免伺服器)
+    const promises = Array.from(files).slice(0, pairsNeeded).map(file => {
+      return new Promise(resolve => {
+        const reader = new FileReader();
+        reader.onload = e => resolve(e.target.result);
+        reader.readAsDataURL(file);
+      });
+    });
+    const dataUrls = await Promise.all(promises);
+    return { items: dataUrls, type: 'image', name: '自訂圖片' };
+  }
+}
+
+// 開始按鈕
+document.getElementById('btn-start').addEventListener('click', async () => {
+  const diff = document.querySelector('input[name="difficulty"]:checked').value;
+  const pairsNeeded = diff === '4x4' ? 8 : 18;
+  const selection = await getSelectedItems(pairsNeeded);
+  
+  if (!selection) return; // 驗證失敗中止
+
+  // 初始化 AudioContext 確保瀏覽器允許發聲
+  if (audioCtx.state === 'suspended') audioCtx.resume();
+
+  // 更新全局狀態
+  state.difficulty = diff;
+  state.totalPairs = pairsNeeded;
+  state.themeName = selection.name;
+  state.baseScore = pairsNeeded * 1000;
+  
+  startGame(selection.items, selection.type);
+});
+
+// ==========================================
+// 4. 遊戲核心邏輯 (Core Game Logic)
+// ==========================================
+function startGame(items, type) {
+  // 切換畫面
+  els.screens.settings.classList.add('hidden');
+  els.screens.game.classList.remove('hidden');
+  els.board.setAttribute('data-grid', state.difficulty);
+  
+  // 重置狀態
+  clearInterval(state.timerId);
+  state.time = 0;
+  state.steps = 0;
+  state.matchedPairs = 0;
+  state.hintsLeft = 3;
+  state.flipped = [];
+  state.locked = false;
+  state.score = state.baseScore;
+  els.stats.total.textContent = state.totalPairs;
+  updateUI();
+
+  // 產生牌組 (洗牌)
+  let deck = [];
+  items.forEach((item, index) => {
+    // 每種放入兩張形成配對
+    deck.push({ id: index, content: item, type: type });
+    deck.push({ id: index, content: item, type: type });
+  });
+  deck.sort(() => Math.random() - 0.5);
+  state.cards = deck;
+
+  // 渲染卡片 DOM
+  els.board.innerHTML = '';
+  deck.forEach((card, i) => {
+    const cardEl = document.createElement('div');
+    cardEl.className = 'card';
+    cardEl.dataset.index = i;
+    
+    let faceContent = card.type === 'image' 
+      ? `<img src="${card.content}" class="card-content-img" alt="Memory Card">`
+      : `<div class="card-content-text">${card.content}</div>`;
+
+    cardEl.innerHTML = `
+      <div class="card-inner">
+        <div class="card-front"></div>
+        <div class="card-back">${faceContent}</div>
+      </div>
+    `;
+    cardEl.addEventListener('click', () => handleCardClick(i, cardEl));
+    els.board.appendChild(cardEl);
+  });
+
+  // 啟動計時器
+  state.timerId = setInterval(() => {
+    state.time++;
+    updateScore();
+    updateUI();
+  }, 1000);
+}
+
+function handleCardClick(index, cardEl) {
+  // 防呆：鎖定中、已翻開、已配對皆不可點
+  if (state.locked || cardEl.classList.contains('flipped') || cardEl.classList.contains('matched')) return;
+
+  sfx.flip();
+  cardEl.classList.add('flipped');
+  state.flipped.push({ index, element: cardEl, id: state.cards[index].id });
+
+  // 翻了兩張，進行比對
+  if (state.flipped.length === 2) {
+    state.steps++;
+    state.locked = true; // 鎖定盤面避免連點
+    checkMatch();
+  }
+}
+
+function checkMatch() {
+  const [card1, card2] = state.flipped;
+  const isMatch = card1.id === card2.id;
+
+  if (isMatch) {
+    // 成功配對
+    setTimeout(() => {
+      sfx.match();
+      card1.element.classList.add('matched');
+      card2.element.classList.add('matched');
+      state.matchedPairs++;
+      state.flipped = [];
+      updateScore();
+      updateUI();
+      state.locked = false;
+      checkWin();
+    }, 400); // 留時間給翻牌動畫
+  } else {
+    // 配對失敗
+    setTimeout(() => {
+      sfx.fail();
+      card1.element.classList.remove('flipped');
+      card2.element.classList.remove('flipped');
+      state.flipped = [];
+      updateScore();
+      updateUI();
+      state.locked = false;
+    }, 1000); // 失敗展示 1 秒後蓋回
+  }
+}
+
+function updateScore() {
+  // 分數公式：基礎分 - (時間*10 + 步數*20 + 使用提示扣分)
+  const penalty = (state.time * 10) + (state.steps * 20) + ((3 - state.hintsLeft) * 500);
+  state.score = Math.max(0, state.baseScore - penalty);
+}
+
+function updateUI() {
+  els.stats.time.textContent = state.time;
+  els.stats.steps.textContent = state.steps;
+  els.stats.matches.textContent = state.matchedPairs;
+  els.stats.hints.textContent = state.hintsLeft;
+  els.stats.score.textContent = state.score;
+}
+
+// ==========================================
+// 5. 提示功能與特效 (Hints & Effects)
+// ==========================================
+function triggerHint() {
+  if (state.hintsLeft <= 0 || state.locked) return;
+  
+  // 找出還沒配對且沒被翻開的卡片
+  const cardElements = document.querySelectorAll('.card');
+  const unmatchedIndices = [];
+  state.cards.forEach((c, i) => {
+    if (!cardElements[i].classList.contains('matched') && !cardElements[i].classList.contains('flipped')) {
+      unmatchedIndices.push(i);
+    }
+  });
+
+  if (unmatchedIndices.length < 2) return;
+
+  // 隨便抓第一張，並找出它的另一半
+  const targetId = state.cards[unmatchedIndices[0]].id;
+  const pairIndices = unmatchedIndices.filter(i => state.cards[i].id === targetId);
+
+  if (pairIndices.length === 2) {
+    state.hintsLeft--;
+    updateScore();
+    updateUI();
+    sfx.hint();
+    
+    // 讓這對卡片發光提示
+    pairIndices.forEach(i => {
+      cardElements[i].classList.add('hint-glow');
+      setTimeout(() => cardElements[i].classList.remove('hint-glow'), 1500);
+    });
+  }
+}
+
+// Canvas 彩紙慶祝特效
+function launchConfetti() {
+  const canvas = document.createElement('canvas');
+  canvas.style.position = 'fixed';
+  canvas.style.top = '0'; canvas.style.left = '0';
+  canvas.style.width = '100vw'; canvas.style.height = '100vh';
+  canvas.style.pointerEvents = 'none'; canvas.style.zIndex = '9999';
+  document.body.appendChild(canvas);
+  
+  const ctx = canvas.getContext('2d');
+  canvas.width = window.innerWidth; canvas.height = window.innerHeight;
+
+  const particles = Array.from({length: 150}, () => ({
+    x: canvas.width / 2, y: canvas.height / 2 + 100,
+    vx: (Math.random() - 0.5) * 30,
+    vy: (Math.random() - 1) * 20 - 5,
+    size: Math.random() * 12 + 6,
+    color: `hsl(${Math.random() * 360}, 100%, 60%)`,
+    rot: Math.random() * 360, rotSpeed: (Math.random() - 0.5) * 15
+  }));
+
+  let frame;
+  function render() {
+    ctx.clearRect(0,0, canvas.width, canvas.height);
+    let active = false;
+    particles.forEach(p => {
+      p.x += p.vx; p.y += p.vy;
+      p.vy += 0.5; // 重力
+      p.rot += p.rotSpeed;
+      if (p.y < canvas.height) active = true;
+      ctx.save();
+      ctx.translate(p.x, p.y);
+      ctx.rotate(p.rot * Math.PI / 180);
+      ctx.fillStyle = p.color;
+      ctx.fillRect(-p.size/2, -p.size/2, p.size, p.size);
+      ctx.restore();
+    });
+    if (active) frame = requestAnimationFrame(render);
+    else { cancelAnimationFrame(frame); canvas.remove(); }
+  }
+  render();
+}
+
+// ==========================================
+// 6. 遊戲結束與排行榜 (Game Over & Leaderboard)
+// ==========================================
+function checkWin() {
+  if (state.matchedPairs === state.totalPairs) {
+    clearInterval(state.timerId);
+    sfx.win();
+    launchConfetti();
+    setTimeout(showWinModal, 1200);
+  }
+}
+
+function showWinModal() {
+  document.getElementById('res-score').textContent = state.score;
+  document.getElementById('res-time').textContent = state.time;
+  document.getElementById('res-steps').textContent = state.steps;
+  document.getElementById('res-diff').textContent = state.difficulty;
+  
+  const isHigh = checkHighScore(state.score, state.difficulty);
+  const form = document.getElementById('high-score-form');
+  const btnSave = document.getElementById('btn-modal-save');
+  const btnReplay = document.getElementById('btn-modal-replay');
+  
+  if (isHigh) {
+    form.classList.remove('hidden');
+    btnSave.classList.remove('hidden');
+    btnReplay.classList.add('hidden');
+  } else {
+    form.classList.add('hidden');
+    btnSave.classList.add('hidden');
+    btnReplay.classList.remove('hidden');
+  }
+  
+  els.winModal.classList.add('active');
+}
+
+function checkHighScore(score, difficulty) {
+  let lb = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{"4x4":[], "6x6":[]}');
+  if (!lb[difficulty] || lb[difficulty].length < 5) return true;
+  return score > lb[difficulty][4].score;
+}
+
+function saveScore(name) {
+  let lb = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{"4x4":[], "6x6":[]}');
+  if (!lb[state.difficulty]) lb[state.difficulty] = [];
+  
+  lb[state.difficulty].push({
+    name: name || 'Anonymous',
+    score: state.score,
+    time: state.time,
+    steps: state.steps,
+    theme: state.themeName,
+    date: new Date().toLocaleDateString()
+  });
+  
+  // 排序並取前 5
+  lb[state.difficulty].sort((a,b) => b.score - a.score);
+  lb[state.difficulty] = lb[state.difficulty].slice(0, 5);
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(lb));
+}
+
+function renderLeaderboard(diff) {
+  let lb = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{"4x4":[], "6x6":[]}');
+  const tbody = document.getElementById('lb-body');
+  tbody.innerHTML = '';
+  
+  const data = lb[diff] || [];
+  if (data.length === 0) {
+    tbody.innerHTML = '<tr><td colspan="7" style="text-align:center; padding:20px; color:#94a3b8;">尚無排名紀錄，趕快來挑戰吧！</td></tr>';
+    return;
+  }
+  
+  data.forEach((r, i) => {
+    const medal = i===0?'🥇':i===1?'🥈':i===2?'🥉':(i+1);
+    tbody.innerHTML += `<tr>
+      <td>${medal}</td>
+      <td style="font-weight:bold; color:white;">${r.name}</td>
+      <td style="color:var(--accent); font-weight:bold; font-size:1.1rem;">${r.score}</td>
+      <td>${r.time}s</td>
+      <td>${r.steps}</td>
+      <td>${r.theme}</td>
+      <td style="font-size:0.9rem; color:#cbd5e1;">${r.date}</td>
+    </tr>`;
+  });
+}
+
+// ==========================================
+// 7. 按鈕與鍵盤綁定 (Buttons & Shortcuts)
+// ==========================================
+document.getElementById('btn-new').addEventListener('click', () => {
+  if(confirm('確定要放棄這局並重新開始嗎？')) document.getElementById('btn-start').click();
+});
+
+document.getElementById('btn-hint').addEventListener('click', triggerHint);
+
+document.getElementById('btn-mute').addEventListener('click', (e) => {
+  state.isMuted = !state.isMuted;
+  e.target.innerHTML = state.isMuted ? '🔇 恢復音效 (M)' : '🔊 靜音 (M)';
+  if(!state.isMuted) sfx.flip(); // 測試聲音
+});
+
+document.getElementById('btn-back').addEventListener('click', () => {
+  if(confirm('確定要返回主選單嗎？目前的進度將遺失。')) {
+    clearInterval(state.timerId);
+    els.screens.game.classList.add('hidden');
+    els.screens.settings.classList.remove('hidden');
+    renderLeaderboard('4x4');
+  }
+});
+
+// Modal 按鈕
+document.getElementById('btn-modal-save').addEventListener('click', () => {
+  const name = document.getElementById('player-name').value.trim() || 'Anonymous';
+  saveScore(name);
+  els.winModal.classList.remove('active');
+  els.screens.game.classList.add('hidden');
+  els.screens.settings.classList.remove('hidden');
+  renderLeaderboard(state.difficulty);
+});
+
+document.getElementById('btn-modal-replay').addEventListener('click', () => {
+  els.winModal.classList.remove('active');
+  document.getElementById('btn-start').click(); // 自動重玩同設定
+});
+
+document.getElementById('btn-modal-menu').addEventListener('click', () => {
+  els.winModal.classList.remove('active');
+  els.screens.game.classList.add('hidden');
+  els.screens.settings.classList.remove('hidden');
+  renderLeaderboard('4x4');
+});
+
+// 快捷鍵
+document.addEventListener('keydown', (e) => {
+  // 如果在設定頁、或者 Modal 開啟、或者在輸入框中，則忽略快捷鍵
+  if (els.screens.game.classList.contains('hidden') || 
+      els.winModal.classList.contains('active') || 
+      e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') {
+    return;
+  }
+  const key = e.key.toLowerCase();
+  if (key === 'n') document.getElementById('btn-new').click();
+  if (key === 'h') document.getElementById('btn-hint').click();
+  if (key === 'm') document.getElementById('btn-mute').click();
+});
+
+// 初始載入渲染排行榜
+renderLeaderboard('4x4');
+
+</script>
+</body>
+</html>
